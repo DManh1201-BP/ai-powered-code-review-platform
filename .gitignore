@@ -14,3 +14,4 @@ uv.zip
 *.db-*
 .idea/
 .vscode/
+reports/
