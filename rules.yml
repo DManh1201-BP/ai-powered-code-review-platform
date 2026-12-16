@@ -1,0 +1,7 @@
+rules:
+  - id: insecure-transport
+    languages: [python]
+    pattern: requests.get(..., verify=False, ...)
+    severity: WARNING
+    message: Enable TLS certificate verification.
+    metadata: {cwe: CWE-295}

@@ -1,0 +1,13 @@
+FROM zricethezav/gitleaks:v8.24.2 AS leaks
+FROM node:22-bookworm-slim AS node
+FROM python:3.12-slim-bookworm
+COPY --from=node /usr/local/ /usr/local/
+COPY --from=leaks /usr/bin/gitleaks /usr/local/bin/
+WORKDIR /opt/tools
+RUN pip install --no-cache-dir ruff mypy black bandit semgrep pydantic && npm install --prefix /opt/tools eslint@9 @eslint/js@9 typescript@5 typescript-eslint@8 prettier@3
+COPY app /opt/app
+COPY eslint.config.mjs rules.yml /opt/tools/
+ENV HOME=/tmp PATH="/opt/tools/node_modules/.bin:$PATH" PYTHONPATH=/opt
+WORKDIR /src
+USER 65534
+CMD ["python","-I","-c","import sys,runpy;sys.path.insert(0,'/opt');runpy.run_module('app.scanner',run_name='__main__')"]
