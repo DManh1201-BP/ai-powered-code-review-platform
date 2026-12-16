@@ -1,0 +1,51 @@
+x-common: &common
+  build: .
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-localdev}@db/postgres
+    REDIS_URL: redis://redis:6379
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev}
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","postgres"]
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:7
+    volumes: [queue:/data]
+    command: redis-server --appendonly yes
+  migrate:
+    <<: *common
+    depends_on:
+      db: {condition: service_healthy}
+    command: alembic upgrade head
+  scanner:
+    build:
+      context: .
+      dockerfile: Dockerfile.scanner
+    image: review-scanner:local
+    pull_policy: build
+    network_mode: none
+    command: ["python","-V"]
+  api:
+    <<: *common
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_started}
+    ports: ["127.0.0.1:8000:8000"]
+  worker:
+    <<: *common
+    depends_on:
+      api: {condition: service_started}
+      scanner: {condition: service_completed_successfully}
+    volumes: [/var/run/docker.sock:/var/run/docker.sock]
+    command: rq worker --url redis://redis:6379
+volumes:
+  data:
+  queue:
