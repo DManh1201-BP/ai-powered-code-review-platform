@@ -1,0 +1,38 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review Desk</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f4fa;color:#182640;margin:0;font:15px/1.6 system-ui}main{max-width:1080px;margin:auto;padding:4vw}
+header,form,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}b{color:#5145cd}article{background:white;border:1px solid #dfe4ef;padding:20px;border-radius:14px;margin:16px 0}
+button,input,select{padding:10px;border:1px solid #ccd3e1;border-radius:8px;background:white;color:inherit}button{cursor:pointer}button:hover,form button{background:#423dc0;color:white}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere}i{display:inline-block;height:14px}small{color:#5b6883}#list button{width:100%;text-align:left;margin:3px 0}hr{border:1px solid #eff2f7}
+</style><main><header><h1><b>◈</b> Review Desk</h1><form><input type=password placeholder="Dashboard token" required aria-label="Token"><button>Tải lịch sử</button></form></header>
+<div id="status" role=status>Nhập token để xem tối đa 200 lượt review gần nhất.</div>
+<article><div class=row><strong>Phát hiện theo ngày</strong><select aria-label="Phân nhóm"><option value=severity>Mức độ</option><option value=category>Nhóm lỗi</option></select></div><div id=chart></div></article>
+<section><article><h3>Pull request</h3><div id=list></div></article><article><h3>Chi tiết</h3><div id=detail>Chọn một lượt review.</div></article></section></main>
+<script>
+const $=s=>document.querySelector(s),el=(p,t,v)=>{const a=document.createElement(t);a.textContent=v;p.append(a);return a}
+let data=[]
+async function api(path='',method='GET'){let r=await fetch('/api/reviews'+path,{method,headers:{Authorization:'Bearer '+$('input').value}});if(!r.ok)throw Error('Không tải được dữ liệu ('+r.status+')');return r.json()}
+window.onunhandledrejection=e=>$('#status').textContent=e.reason.message
+function draw(){
+const group=$('select').value,chart=$('#chart'),colors=['#b02f50','#ef7544','#eab64a','#3874da','#31a08b'],keys=group==='severity'?['critical','high','medium','low','info']:['security','logic','style','refactor','performance']
+chart.replaceChildren()
+keys.forEach((k,i)=>el(chart,'span',' ● '+k+'  ').style.color=colors[i])
+let days={}
+for(let r of data){let d=days[r.date]??=keys.map(()=>0);keys.forEach((k,i)=>d[i]+=r[group][k]||0)}
+const sum=d=>d.reduce((x,y)=>x+y,0),max=Math.max(1,...Object.values(days).map(sum))
+for(let [day,d] of Object.entries(days).reverse()){let row=el(chart,'div',day+'  ');d.forEach((x,i)=>{let bar=el(row,'i','');bar.style.background=colors[i];bar.style.width=x/max*58+'%';bar.title=keys[i]+' '+x});el(row,'small',' '+sum(d))}
+}
+async function load(){
+data=await api();draw();$('#list').replaceChildren()
+let count=k=>data.reduce((s,r)=>s+(r.status[k]||0),0),a=count('accepted')+count('resolved'),d=count('dismissed')
+$('#status').textContent=data.length+' lượt review · '+a+' chấp nhận hoặc đã sửa · '+d+' bỏ qua · Tỷ lệ chấp nhận '+(a+d?Math.round(a*100/(a+d))+'%':'—')
+for(let r of data){let b=el($('#list'),'button',r.repo+' #'+r.number+' · '+r.sha.slice(0,7));el(b,'div',r.date+' · '+Object.entries(r.severity).map(x=>x.join(' ')).join(' · '));b.onclick=()=>show(r)}
+}
+async function show(r){
+let box=$('#detail'),v=await api('/'+r.id);box.replaceChildren()
+el(box,'small',(r.seconds===null?'Đang chờ':r.seconds.toFixed(1)+'s')+' · '+r.tokens+' tokens · $'+r.cost.toFixed(4)+' · Lỗi LLM '+Math.round(100*r.llm_error_rate)+'%')
+el(box,'pre',v.summary.replace(/<!--.*?-->/g,''))
+for(let f of v.findings){el(box,'hr','');el(box,'b',f.file+':'+f.line_start+' · '+f.title);el(box,'p',f.description+' '+f.suggestion);el(box,'pre',f.replacement||'');el(box,'div',f.status);for(let [key,label] of Object.entries({accepted:'👍',dismissed:'👎',resolved:'Đã sửa',posted:'Đặt lại'}))el(box,'button',label).onclick=async()=>{await api('/'+r.id+'/'+f.id+'/'+key,'POST');await load();await show(r)}}
+}
+$('select').onchange=draw;$('form').onsubmit=async e=>{e.preventDefault();$('#detail').replaceChildren();await load();if(data.length)await show(data[0])}
+</script></html>

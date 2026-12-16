@@ -1,0 +1,58 @@
+[
+  [
+    "unused.py",
+    "import os\n",
+    1,
+    "style",
+    "F401"
+  ],
+  [
+    "name.py",
+    "def total(price):\n    return price + tax\n",
+    2,
+    "logic",
+    "F821"
+  ],
+  [
+    "tuple.py",
+    "def ready(x):\n    if (x, False):\n        return True\n",
+    2,
+    "logic",
+    "F634"
+  ],
+  [
+    "tls.py",
+    "import requests\nrequests.get('https://example.org', verify=False, timeout=5)\n",
+    2,
+    "security",
+    "B501"
+  ],
+  [
+    "clean.py",
+    "def square(x):\n    return x * x\n",
+    0,
+    "",
+    ""
+  ],
+  [
+    "assign.py",
+    "def answer():\n    unused = 42\n    return 0\n",
+    2,
+    "style",
+    "F841"
+  ],
+  [
+    "ok.py",
+    "def ready(x):\n    return bool(x)\n",
+    0,
+    "",
+    ""
+  ],
+  [
+    "boundary.py",
+    "def last(items):\n    return items[len(items)]\n",
+    2,
+    "logic",
+    "boundary"
+  ]
+]
