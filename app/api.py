@@ -5,6 +5,7 @@ import re
 
 from fastapi import FastAPI, HTTPException, Request
 from redis import Redis
+from redis.exceptions import RedisError, WatchError
 from rq import Queue, Retry
 
 from app.dashboard import home, router
@@ -60,28 +61,38 @@ async def hook(request: Request) -> dict[str, bool]:
         return {"queued": False}
     conn = Redis.from_url(os.environ["REDIS_URL"])
     key = "delivery:" + sig[7:]
-    if not conn.set(key, "1", nx=True, ex=86400):
-        return {"queued": False}
+
     try:
-        bucket = f"rate:{p['installation']['id']}"
-        count = conn.incr(bucket)
-        if count == 1:
-            conn.expire(bucket, 60)
-        if int(count) > 60:
-            raise HTTPException(429)
-        Queue(connection=conn).enqueue(
-            "app.worker.run",
-            p["repository"]["full_name"],
-            p["installation"]["id"],
-            p["number"],
-            command,
-            str(p["comment"]["id"]) if command else "",
-            job_timeout=600,
-            retry=Retry(max=2, interval=[15, 60]),
-        )
-    except Exception:
-        conn.delete(key)
-        raise
+        with conn.pipeline() as pipe:
+            pipe.watch(key)  # type: ignore[no-untyped-call]
+            if pipe.exists(key):
+                return {"queued": False}
+            bucket = f"rate:{p['installation']['id']}"
+            count = conn.eval(
+                "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end;return n",
+                1,
+                bucket,
+            )
+            if int(count) > 60:
+                raise HTTPException(429)
+            pipe.multi()
+            Queue(connection=conn).enqueue(
+                "app.worker.run",
+                p["repository"]["full_name"],
+                p["installation"]["id"],
+                p["number"],
+                command,
+                str(p["comment"]["id"]) if command else "",
+                job_timeout=600,
+                retry=Retry(max=2, interval=[15, 60]),
+                pipeline=pipe,
+            )
+            pipe.set(key, "1", ex=86400)
+            pipe.execute()
+    except WatchError:
+        return {"queued": False}
+    except RedisError:
+        raise HTTPException(503) from None
     return {"queued": True}
 
 

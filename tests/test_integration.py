@@ -1,6 +1,6 @@
 import hmac
 import json
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import httpx
 from fastapi.testclient import TestClient
@@ -17,9 +17,13 @@ from app.worker import review
 
 def test_command(monkeypatch):
     q = Mock()
-    conn = Mock()
-    conn.set.side_effect = [True, False, True]
-    conn.incr.side_effect = [1, 61]
+    conn = MagicMock()
+    conn.pipeline.return_value.__enter__.return_value.exists.side_effect = [
+        False,
+        True,
+        False,
+    ]
+    conn.eval.side_effect = [1, 61]
     monkeypatch.setattr("app.api.Redis.from_url", lambda _: conn)
     monkeypatch.setattr("app.api.Queue", lambda **kw: q)
     monkeypatch.setenv("WEBHOOK_SECRET", "secret")
