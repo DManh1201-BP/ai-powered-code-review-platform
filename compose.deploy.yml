@@ -1,0 +1,14 @@
+x-app: &app
+  image: ${IMAGE:?required}:${VERSION:?required}
+  env_file: /etc/review/runtime.env
+  restart: unless-stopped
+services:
+  api:
+    <<: *app
+    ports: ["127.0.0.1:8000:8000"]
+  worker:
+    <<: *app
+    environment:
+      SCANNER_IMAGE: ${IMAGE}-scanner:${VERSION}
+    volumes: [/var/run/docker.sock:/var/run/docker.sock]
+    command: ["sh","-c","exec rq worker --with-scheduler -c app.rq_settings"]

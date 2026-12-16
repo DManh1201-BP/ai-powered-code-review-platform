@@ -5,14 +5,27 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    env:
+      TEST_REDIS_URL: redis://localhost:6379/15
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen --python 3.12
-      - run: uv run ruff check app tests migrations benchmark.py
+      - run: uv run ruff check app tests tools migrations benchmark.py
       - run: uv run mypy --strict app
       - run: uv run alembic upgrade head
       - run: uv run pytest --cov=app --cov-fail-under=80
       - run: uv run python benchmark.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark
+          path: reports/*.json
       - run: docker compose config --quiet && docker compose build api scanner
       - run: uv run python -c "from app.scanner import sandbox; rows,errors=sandbox({'x.py':'import os\\n'},[]); assert not errors and any(x.rule=='F401' for x in rows), errors"
+
+      - run: uv run python -m tools.go_benchmark

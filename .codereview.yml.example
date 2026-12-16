@@ -3,3 +3,8 @@ disabled: ["B101"]
 min_confidence: 0.8
 min_severity: low
 max_comments: 8
+summary_only: false
+incremental: false
+adapt_feedback: false
+semgrep_patterns: []
+checks: false

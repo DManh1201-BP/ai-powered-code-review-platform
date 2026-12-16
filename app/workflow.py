@@ -12,6 +12,11 @@ from app.scanner import sandbox
 
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    checks: bool = False
+    summary_only: bool = False
+    incremental: bool = False
+    adapt_feedback: bool = False
+    semgrep_patterns: list[str] = Field(default_factory=list, max_length=5)
     ignore: list[str] = []
     disabled: list[str] = []
     min_confidence: float = Field(default=0.75, ge=0, le=1)
@@ -58,7 +63,10 @@ def analyze(
     rows: list[Finding] = []
     warnings = []
     with ThreadPoolExecutor(max_workers=6) as pool:
-        static = pool.submit(scanner, files, cfg.disabled)
+        if cfg.semgrep_patterns and scanner is sandbox:
+            static = pool.submit(sandbox, files, cfg.disabled, cfg.semgrep_patterns)
+        else:
+            static = pool.submit(scanner, files, cfg.disabled)
         jobs: list[tuple[str, Future[Any]]] = []
         if model:
             for path, content in files.items():
@@ -80,6 +88,10 @@ def analyze(
                         if len(jobs) >= 30:
                             warnings.append("agent limit")
                             break
+                        if path.endswith(".go"):
+                            prompt += " For Go check error returns, context cancellation and goroutine lifetime."
+                        if name == "logic":
+                            prompt += " Include a minimal regression test in suggestion for each confirmed bug."
                         jobs.append(
                             (path, pool.submit(model.ask, prompt, data, schema))
                         )

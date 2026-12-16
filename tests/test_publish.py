@@ -11,6 +11,9 @@ from app.worker import review
 class Git:
     base = "/repos/a/b"
 
+    def has_check(self, sha, key):
+        return False
+
     def get(self, path, **kw):
         if path.startswith("/pulls"):
             return {"head": {"sha": "aaa"}, "base": {"sha": "bbb"}, "state": "open"}
@@ -68,3 +71,33 @@ def test_publish():
         code = db.scalar(select(Review)).rows[0]["id"]
         review(g, db, "a/b", 1, "/ignore " + code, "1", None, scan)
         assert db.scalar(select(Review)).rows[0]["status"] == "dismissed"
+
+
+def test_summary_checks(monkeypatch):
+    from unittest.mock import Mock
+
+    from app.workflow import Config
+
+    g = Git()
+    g.posts = []
+    g.request = Mock()
+    monkeypatch.setattr(
+        "app.worker.config", lambda *_: Config(summary_only=True, checks=True)
+    )
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    issue = Finding(
+        file="a.py",
+        line_start=1,
+        line_end=1,
+        category="style",
+        severity="low",
+        title="format",
+        description="reason",
+        suggestion="fix",
+        confidence=0.9,
+    )
+    with Session(engine) as db:
+        review(g, db, "a/b", 1, "", "", None, lambda *_: ([issue], []))
+        assert not g.posts[0][-1] and "format" in g.posts[0][2]
+        assert g.request.call_args.kwargs["json"]["conclusion"] == "neutral"

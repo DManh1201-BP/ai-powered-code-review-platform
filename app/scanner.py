@@ -114,6 +114,23 @@ def scan(paths: list[str], disabled: list[str]) -> dict[str, Any]:
         "eslint": "eslint -c /opt/tools/eslint.config.mjs -f json .",
         "prettier": "prettier --list-different .",
     }
+    patterns = json.loads(os.getenv("CUSTOM_PATTERNS", "[]"))
+    if patterns:
+        custom = [
+            {
+                "id": f"custom-{i}",
+                "languages": ["python"],
+                "pattern": p,
+                "message": "Repository security policy",
+                "metadata": {"cwe": "CWE-693"},
+                "severity": "WARNING",
+            }
+            for i, p in enumerate(patterns)
+        ]
+        Path("/tmp/custom.json").write_text(json.dumps({"rules": custom}))
+        commands["semgrep"] = commands["semgrep"].replace(
+            "--json", "--config /tmp/custom.json --json"
+        )
     js = [p for p in paths if p.endswith((".js", ".ts", ".jsx", ".tsx"))]
     results: list[dict[str, Any]] = []
     errors = []
@@ -125,8 +142,10 @@ def scan(paths: list[str], disabled: list[str]) -> dict[str, Any]:
             "tsc --noEmit --allowJs --checkJs --jsx preserve --skipLibCheck"
         )
     if not any(p.endswith(".py") for p in paths):
-        for tool in ("ruff", "black", "bandit", "mypy", "semgrep"):
+        for tool in ("ruff", "black", "bandit", "mypy"):
             commands.pop(tool)
+    if not any(p.endswith((".py", ".go")) for p in paths):
+        commands.pop("semgrep")
     for tool, cmd in commands.items():
         if tool in disabled:
             continue
@@ -150,7 +169,7 @@ def scan(paths: list[str], disabled: list[str]) -> dict[str, Any]:
 
 
 def sandbox(
-    files: dict[str, str], disabled: list[str]
+    files: dict[str, str], disabled: list[str], patterns: list[str] | None = None
 ) -> tuple[list[Finding], list[str]]:
     import docker
 
@@ -167,7 +186,7 @@ def sandbox(
             info.size = len(data)
             archive.addfile(info, io.BytesIO(data))
     c = client.containers.create(
-        "review-scanner:local",
+        os.getenv("SCANNER_IMAGE", "review-scanner:local"),
         network_disabled=True,
         mem_limit="1536m",
         nano_cpus=2000000000,
@@ -175,7 +194,10 @@ def sandbox(
         cap_drop=["ALL"],
         security_opt=["no-new-privileges"],
         tmpfs={"/tmp": "size=256m,noexec,mode=1777"},
-        environment={"DISABLED": json.dumps(disabled)},
+        environment={
+            "DISABLED": json.dumps(disabled),
+            "CUSTOM_PATTERNS": json.dumps(patterns or []),
+        },
     )
     try:
         c.put_archive("/src", buf.getvalue())

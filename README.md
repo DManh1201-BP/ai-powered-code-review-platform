@@ -1,6 +1,6 @@
 # AI-Powered Code Review Platform
 
-Dịch vụ review pull request Python và JavaScript/TypeScript bằng FastAPI, RQ, PostgreSQL, tree-sitter, scanner tĩnh và LLM. [Sơ đồ](docs/architecture.md) · [Giới hạn và quyết định](docs/DECISIONS.md) · [Trạng thái](task.md)
+Dịch vụ review pull request Python, JavaScript/TypeScript và Go bằng FastAPI, RQ, PostgreSQL, tree-sitter, scanner tĩnh và LLM. [Sơ đồ](docs/architecture.md) · [Giới hạn và quyết định](docs/DECISIONS.md) · [Trạng thái](task.md)
 
 ## Chạy với Docker
 
@@ -46,11 +46,36 @@ Cài uv và chạy tại thư mục dự án.
 
 ```sh
 uv sync --frozen --python 3.12
-uv run ruff check app tests migrations benchmark.py
+uv run ruff check app tests tools migrations benchmark.py
 uv run mypy --strict app
 uv run alembic upgrade head
 uv run pytest --cov=app --cov-fail-under=80
 uv run python benchmark.py
 ```
 
-Nếu không cấu hình DATABASE_URL, Alembic dùng SQLite cục bộ. CI có bước build và chạy thử scanner bằng Docker. Benchmark tĩnh gồm 8 file, 6 lỗi có nhãn và 2 mẫu sạch. Kết quả cục bộ đạt 5/6 lỗi, 1 cảnh báo ngoài nhãn, precision và recall đều 83,3%, tỷ lệ cảnh báo ngoài nhãn 16,7%. Lỗi truy cập vượt giới hạn mảng chưa được phát hiện. Đây là mẫu nhỏ, chưa đại diện cho PR thật.
+Nếu không cấu hình DATABASE_URL, Alembic dùng SQLite cục bộ. CI có bước build và chạy thử scanner bằng Docker. [Phương pháp benchmark](docs/BENCHMARK.md) · [Runbook](docs/RUNBOOK.md) · [Demo](docs/DEMO.md) · [Kịch bản PR thật](docs/E2E.md)
+
+
+```mermaid
+flowchart LR
+  GitHub -->|Webhook HMAC| API[FastAPI]
+  API --> Redis
+  Redis --> RQ[Worker]
+  RQ -->|JWT / installation token| GitHub
+  RQ --> Context[Diff và AST]
+  Context --> Static[Container scanner không mạng]
+  Context --> Agents[Security / Logic / Refactor]
+  Agents --> Merge[Lọc và xếp hạng]
+  Static --> Merge
+  Merge --> Verify[Xác minh high và critical]
+  Verify --> Publish[Publisher]
+  Publish --> GitHub
+  Publish --> PG[(PostgreSQL)]
+  UI[Dashboard] --> API
+  API <--> PG
+```
+## FAQ
+**Vì sao chỉ có summary?** Kiểm tra summary_only, dòng thêm, ngưỡng, thông báo partial và trạng thái xác minh LLM.
+**Bật tính năng mới ở đâu?** Xem .codereview.yml.example và docs/DECISIONS.md. Chỉ bật checks sau khi cấp Checks write. incremental chỉ xét dòng mới giữa hai lần review tự động. adapt_feedback lọc rule style dựa trên phản hồi.
+**Kiểm tra tình trạng dịch vụ thế nào?** Dùng /healthz, /readyz và /api/metrics với token quản trị. Xem docs/RUNBOOK.md để thiết lập secret manager và deploy.
+![Dashboard với dữ liệu tổng hợp](docs/demo.png)

@@ -51,6 +51,13 @@ def test_dashboard(monkeypatch):
     assert c.get("/api/reviews/1").json()["findings"][0]["status"] == "resolved"
     assert c.get("/api/reviews/2").status_code == 404
 
+    monkeypatch.setenv("DASHBOARD_SCOPES", '{"restricted":["z/y"]}')
+    c.headers["Authorization"] = "Bearer restricted"
+    assert c.get("/api/reviews").json() == []
+    assert c.get("/api/reviews/1").status_code == 404
+    assert c.post("/api/reviews/1/a/dismissed").status_code == 404
+    assert c.get("/api/metrics").status_code == 403
+
 
 def test_benchmark():
     m = measure()
