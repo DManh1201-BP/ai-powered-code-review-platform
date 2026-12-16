@@ -3,3 +3,11 @@ uv.zip
 *.pem
 *.db
 tests
+reports
+*.key
+*.p12
+*.db-*
+**/.env*
+**/*.pem
+**/*.key
+**/*.p12

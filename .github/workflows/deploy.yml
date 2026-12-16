@@ -1,0 +1,59 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  packages: write
+concurrency: review-deploy
+jobs:
+  build:
+    if: vars.ENABLE_CD == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          uv sync --frozen --python 3.12
+          uv run ruff check app tests tools migrations benchmark.py
+          uv run mypy --strict app
+          uv run pytest --cov=app --cov-fail-under=80
+          uv run python benchmark.py
+      - id: publish
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -t "$image:$GITHUB_SHA" .
+          docker build -f Dockerfile.scanner -t "$image-scanner:$GITHUB_SHA" .
+          docker push "$image:$GITHUB_SHA"
+          docker push "$image-scanner:$GITHUB_SHA"
+  deploy:
+    needs: build
+    strategy:
+      max-parallel: 1
+      matrix:
+        target: [staging, production]
+    environment: ${{ matrix.target }}
+    runs-on: [self-hosted, linux, "${{ matrix.target }}"]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          VERSION: ${{ github.sha }}
+        run: |
+          set -eu
+          docker pull "$IMAGE-scanner:$VERSION"
+          docker compose -f compose.deploy.yml pull
+          docker compose -f compose.deploy.yml run --rm api alembic upgrade head
+          docker compose -f compose.deploy.yml up -d
+          curl --fail --retry 8 --retry-connrefused http://127.0.0.1:8000/readyz
+          echo "$VERSION" >> /var/lib/review/versions
