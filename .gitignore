@@ -1,0 +1,16 @@
+.tools/
+uv.zip
+.env
+*.pem
+.venv/
+*cache*/
+.coverage
+*.db
+*.egg-info/
+.env.*
+!.env.example
+*.key
+*.p12
+*.db-*
+.idea/
+.vscode/

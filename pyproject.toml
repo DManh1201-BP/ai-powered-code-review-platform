@@ -1,0 +1,11 @@
+[project]
+name="review-platform"
+version="0.1.0"
+requires-python=">=3.12,<3.13"
+dependencies=["fastapi","uvicorn","httpx","pyjwt[crypto]>=2.9","redis","rq>=2,<3","sqlalchemy>=2","psycopg[binary]","alembic","pyyaml","tree-sitter>=0.25","tree-sitter-python","tree-sitter-javascript","tree-sitter-typescript","docker"]
+[dependency-groups]
+dev=["pytest","pytest-cov","ruff","mypy","types-PyYAML","types-docker","bandit"]
+[tool.pytest.ini_options]
+pythonpath=["."]
+[tool.setuptools]
+packages=["app"]
