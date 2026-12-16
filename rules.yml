@@ -5,3 +5,9 @@ rules:
     severity: WARNING
     message: Enable TLS certificate verification.
     metadata: {cwe: CWE-295}
+  - id: go-insecure-tls
+    languages: [go]
+    pattern: 'tls.Config{..., InsecureSkipVerify: true, ...}'
+    severity: WARNING
+    message: Enable TLS certificate verification.
+    metadata: {cwe: CWE-295}

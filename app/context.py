@@ -1,11 +1,13 @@
 from pathlib import Path
 
+import tree_sitter_go as go
 import tree_sitter_javascript as js
 import tree_sitter_python as py
 import tree_sitter_typescript as ts
 from tree_sitter import Language, Parser
 
 LANG = {
+    ".go": go.language,
     ".py": py.language,
     ".js": js.language,
     ".jsx": js.language,
