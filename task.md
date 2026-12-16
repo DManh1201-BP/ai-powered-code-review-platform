@@ -153,7 +153,7 @@ code-review-platform/
 
 ## 7. Lộ trình triển khai (Tasks)
 
-> [x] biểu thị đã triển khai trong mã nguồn. Kiểm thử cục bộ dùng GitHub và LLM giả lập, SQLite, Ruff và Bandit thật. Docker Compose đã qua kiểm tra cấu hình. Chưa chạy Docker Engine, CI từ xa hoặc PR thật. Tham khảo docs/DECISIONS.md để biết giới hạn, gồm audit dependency chưa tích hợp.
+> [x] biểu thị đã triển khai trong mã nguồn. Kiểm thử cục bộ dùng GitHub và LLM giả lập, SQLite, Ruff và Bandit thật. Docker Compose đã qua kiểm tra cấu hình. Chủ dự án xác nhận Compose và CI MVP chạy. PR thật chưa xác minh. Tham khảo docs/DECISIONS.md để biết giới hạn, gồm audit dependency chưa tích hợp.
 
 ### Phase 1 — Nền tảng (Tuần 1)
 - [x] Khởi tạo repo, Docker Compose (API, Postgres, Redis).
@@ -209,7 +209,7 @@ code-review-platform/
 
 ## 9. Tiêu chí hoàn thành (Definition of Done)
 
-> 14 test đạt, coverage app 85%. Benchmark Python tĩnh đạt 5/6 lỗi gài sẵn. Có 1/6 cảnh báo ngoài nhãn (16,7%). Dashboard đã kiểm tra API và cú pháp JavaScript. Inline và suggestion đã kiểm tra payload mock, còn chờ xác minh trên GitHub.
+> Mốc MVP ban đầu có 14 test đạt, coverage app 85%. Benchmark Python tĩnh đạt 5/6 lỗi gài sẵn. Có 1/6 cảnh báo ngoài nhãn (16,7%). Dashboard đã kiểm tra API và cú pháp JavaScript. Inline và suggestion đã kiểm tra payload mock, còn chờ xác minh trên GitHub.
 
 - [ ] Mở PR trên repo thử nghiệm → nhận review tự động trong thời gian mục tiêu.
 - [x] Phát hiện đúng ≥ 80% lỗi trong bộ benchmark (có seeded bugs: logic, security, style).
@@ -217,7 +217,7 @@ code-review-platform/
 - [ ] Inline comment đúng dòng, suggestion áp dụng được.
 - [x] Cấu hình qua `.codereview.yml` hoạt động.
 - [x] Dashboard hiển thị lịch sử và thống kê.
-- [ ] Chạy được bằng một lệnh `docker compose up`.
+- [x] Chạy được bằng một lệnh `docker compose up`.
 - [x] Có README, sơ đồ kiến trúc, hướng dẫn cài GitHub App.
 
 ---
