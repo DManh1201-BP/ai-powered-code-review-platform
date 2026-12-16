@@ -235,7 +235,8 @@ def review(
         )
         db.add(current)
         db.commit()
-    if g.get(path)["head"]["sha"] != sha:
+    latest = g.get(path)
+    if latest["state"] != "open" or latest["head"]["sha"] != sha:
         return
     previous = g.pages(path + "/reviews")
     if not any(
@@ -254,7 +255,7 @@ def review(
             )
             else comments,
         )
-    if "\n<!-- checks-enabled -->" in current.summary:
+    if "\n<!-- checks-enabled -->" in current.summary and not g.has_check(sha, key):
         failed = any(x["severity"] in ("critical", "high") for x in current.rows)
         result = (
             "failure"

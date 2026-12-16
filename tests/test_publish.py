@@ -11,6 +11,9 @@ from app.worker import review
 class Git:
     base = "/repos/a/b"
 
+    def has_check(self, sha, key):
+        return False
+
     def get(self, path, **kw):
         if path.startswith("/pulls"):
             return {"head": {"sha": "aaa"}, "base": {"sha": "bbb"}, "state": "open"}

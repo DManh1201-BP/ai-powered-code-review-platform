@@ -60,6 +60,25 @@ class GitHub:
     def files(self, number: int) -> list[dict[str, Any]]:
         return self.pages(f"/pulls/{number}/files", 1)
 
+    def has_check(self, sha: str, key: str) -> bool:
+        page = 1
+        while True:
+            data = self.get(
+                f"/commits/{sha}/check-runs",
+                params={
+                    "check_name": "Review Desk",
+                    "filter": "all",
+                    "app_id": os.environ["APP_ID"],
+                    "per_page": 100,
+                    "page": page,
+                },
+            )
+            if any(row.get("external_id") == key for row in data["check_runs"]):
+                return True
+            if page * 100 >= data["total_count"]:
+                return False
+            page += 1
+
     def publish(
         self, number: int, sha: str, body: str, comments: list[dict[str, Any]]
     ) -> None:

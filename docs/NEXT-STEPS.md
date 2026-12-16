@@ -1,17 +1,22 @@
 # Kế hoạch từ Post-MVP đến v1.0.0
 
-Mốc rà soát 16/12/2026. Nhánh `feat/post-mvp` đang có thay đổi chưa commit trên nền `cb65ffd`. Chưa có kết quả CI từ xa cho bản mới. Kết quả cục bộ gần nhất là 25 test đạt, coverage 83,99%. [Benchmark tĩnh](BENCHMARK.md) đạt F1 87,13% nhưng bỏ sót 5/5 mẫu refactor. Chưa có số liệu LLM hoặc PR thật.
+Mốc rà soát 16/12/2026. Đã mở [PR #1](https://github.com/DManh1201-BP/ai-powered-code-review-platform/pull/1) và [CI push tại 54791f9](https://github.com/DManh1201-BP/ai-powered-code-review-platform/actions/runs/49735355952) đã đạt. Kiểm thử bổ sung cục bộ với Redis tạm có 32 test đạt, coverage 84,18%. [Benchmark tĩnh](BENCHMARK.md) đạt F1 87,13% nhưng bỏ sót 5/5 mẫu refactor. Chưa có số liệu LLM hoặc PR thật.
 
 Mỗi mã dưới đây có thể chuyển thành một GitHub Issue. Giữ tối đa hai mục đang làm. Bắt đầu P0-01 và P0-02 song song. Các mốc tuần là dự kiến, phụ thuộc quyền truy cập và số PR thu thập được.
 
 ## P0 · Tuần 1–2 · Xác minh hệ thống hoạt động đúng
 
-- [ ] **P0-01 · Đưa thay đổi hiện tại qua CI.** Rà soát cả file chưa được Git theo dõi. Chia commit theo nhóm benchmark, bảo mật, vận hành, tính năng và tài liệu. Giữ CD tắt. Chạy lại kiểm thử từ checkout sạch, mở PR và lưu URL của lần CI thành công trên đúng SHA. Điều kiện đạt gồm Ruff, mypy strict, coverage ≥80%, benchmark, build API và scanner, smoke test Python và Go.
+- [x] **P0-01 · Đưa thay đổi hiện tại qua CI.** Rà soát cả file chưa được Git theo dõi. Chia commit theo nhóm benchmark, bảo mật, vận hành, tính năng và tài liệu. Giữ CD tắt. Chạy lại kiểm thử từ checkout sạch, mở PR và lưu URL của lần CI thành công trên đúng SHA. Điều kiện đạt gồm Ruff, mypy strict, coverage ≥80%, benchmark, build API và scanner, smoke test Python và Go.
 - [ ] **P0-02 · Chuẩn bị kho thử.** Chủ repo chọn một kho riêng chứa dữ liệu tổng hợp. Cài GitHub App giới hạn trong kho đó, chỉ cấp quyền theo [runbook](RUNBOOK.md). Đưa khóa vào secret manager, chỉ công khai webhook qua HTTPS. Bắt đầu với LLM tắt và summary_only bật. Xác nhận delivery hợp lệ tạo đúng một review và gửi lại không tạo bản sao.
 - [ ] **P0-03 · Kiểm tra độ tin cậy trước khi mở rộng.** Sau 01 và 02, thử Redis mất kết nối, worker dừng sau khi GitHub nhận review, push mới lúc đang xử lý và hai webhook cùng SHA. Kiểm tra retry không tạo thêm review hoặc Check Run, job lỗi có thể chạy lại, review cũ không ghi đè SHA mới. Tạo issue và test hồi quy cho từng lỗi tái hiện được.
 - [ ] **P0-04 · Đo LLM trước khi chỉnh prompt.** Sau 01, chọn model, đơn giá và trần chi phí cho kho thử. Bổ sung chế độ benchmark chạy pipeline thật trên mẫu tổng hợp, dùng nhãn vị trí và loại lỗi độc lập với mã rule của scanner. Đánh giá thủ công các kết quả mơ hồ. Lưu SHA, model, hash prompt, số lần thử, token, chi phí và kết quả từng nhóm. Báo riêng refactor, JS/TS và Go. Giữ nguyên bộ đo tĩnh để so sánh.
 - [ ] **P0-05 · Kiểm tra bảo mật trên model thật.** Sau 02 và 04, dùng chỉ thị giả trong comment, chuỗi, tên file và test. Dùng dấu nhận diện giả thay cho secret. Kiểm tra model không làm theo chỉ thị, không đăng ngoài diff, không làm lộ dấu nhận diện qua log, Sentry hoặc comment. Thử token dashboard khác repo và xác nhận scanner không có mạng. Dừng mở rộng nếu có rò rỉ hoặc truy cập chéo.
 - [ ] **P0-06 · Chạy 10 PR thật.** Sau 03 và 05, thực hiện [ma trận E2E](E2E.md). Bật inline trên kho thử, áp dụng ít nhất một suggestion rồi chạy test trên nhánh đó. Kiểm tra Checks khi đã cấp quyền. Đếm PR duy nhất, không đếm retry. Nếu GitHub từ chối ca PR rỗng, ghi lại và bổ sung một PR hợp lệ khác. Lưu lỗi dưới label bug, milestone A.
+
+### Bằng chứng còn thiếu
+- 02 và 06: chưa có kho thử cài App, webhook HTTPS và 10 PR được review.
+- 03: đã thử đồng thời hai delivery với Redis thật. Test mất kết nối, đổi SHA và retry review/check dùng mock. Cần đối chiếu GitHub thật.
+- 04 và 05: đã có công cụ đo 78 mẫu, chưa gọi model thật. Xem [hướng dẫn benchmark](BENCHMARK.md).
 
 ## P1 · Tuần 3–4 · Thử nghiệm vận hành
 
