@@ -17,6 +17,10 @@ from app.worker import review
 
 def test_command(monkeypatch):
     q = Mock()
+    conn = Mock()
+    conn.set.side_effect = [True, False, True]
+    conn.incr.side_effect = [1, 61]
+    monkeypatch.setattr("app.api.Redis.from_url", lambda _: conn)
     monkeypatch.setattr("app.api.Queue", lambda **kw: q)
     monkeypatch.setenv("WEBHOOK_SECRET", "secret")
     monkeypatch.setenv("REDIS_URL", "redis://localhost")
@@ -36,7 +40,7 @@ def test_command(monkeypatch):
                 },
             }
         ).encode()
-        return c.post(
+        response = c.post(
             "/webhook",
             content=payload,
             headers={
@@ -44,10 +48,13 @@ def test_command(monkeypatch):
                 "X-Hub-Signature-256": "sha256="
                 + hmac.digest(b"secret", payload, "sha256").hex(),
             },
-        ).json()["queued"]
+        )
+        return 429 if response.status_code == 429 else response.json()["queued"]
 
     assert not send("NONE")
     assert send("OWNER")
+    assert not send("OWNER")
+    assert send("MEMBER") == 429
     assert q.enqueue.call_args.args[-2:] == ("/review security", "123")
 
 

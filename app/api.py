@@ -14,6 +14,7 @@ app.include_router(router)
 app.add_api_route("/", home, methods=["GET"])
 
 
+@app.get("/healthz")
 @app.get("/health")
 def health() -> dict[str, bool]:
     return {"ok": True}
@@ -57,14 +58,41 @@ async def hook(request: Request) -> dict[str, bool]:
         "ready_for_review",
     ):
         return {"queued": False}
-    Queue(connection=Redis.from_url(os.environ["REDIS_URL"])).enqueue(
-        "app.worker.run",
-        p["repository"]["full_name"],
-        p["installation"]["id"],
-        p["number"],
-        command,
-        str(p["comment"]["id"]) if command else "",
-        job_timeout=600,
-        retry=Retry(max=2),
-    )
+    conn = Redis.from_url(os.environ["REDIS_URL"])
+    key = "delivery:" + sig[7:]
+    if not conn.set(key, "1", nx=True, ex=86400):
+        return {"queued": False}
+    try:
+        bucket = f"rate:{p['installation']['id']}"
+        count = conn.incr(bucket)
+        if count == 1:
+            conn.expire(bucket, 60)
+        if int(count) > 60:
+            raise HTTPException(429)
+        Queue(connection=conn).enqueue(
+            "app.worker.run",
+            p["repository"]["full_name"],
+            p["installation"]["id"],
+            p["number"],
+            command,
+            str(p["comment"]["id"]) if command else "",
+            job_timeout=600,
+            retry=Retry(max=2, interval=[15, 60]),
+        )
+    except Exception:
+        conn.delete(key)
+        raise
     return {"queued": True}
+
+
+@app.get("/readyz")
+def ready() -> dict[str, bool]:
+    from app.store import engine
+
+    with engine.connect() as conn:
+        conn.exec_driver_sql("SELECT id FROM reviews LIMIT 0")
+    if not Redis.from_url(
+        os.environ["REDIS_URL"], socket_connect_timeout=2, socket_timeout=2
+    ).ping():
+        raise HTTPException(503)
+    return {"ready": True}

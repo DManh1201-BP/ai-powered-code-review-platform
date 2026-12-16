@@ -45,7 +45,7 @@ services:
       api: {condition: service_started}
       scanner: {condition: service_completed_successfully}
     volumes: [/var/run/docker.sock:/var/run/docker.sock]
-    command: rq worker --url redis://redis:6379
+    command: rq worker --with-scheduler --url redis://redis:6379
 volumes:
   data:
   queue:
