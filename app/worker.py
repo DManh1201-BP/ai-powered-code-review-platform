@@ -1,4 +1,5 @@
 import base64
+import json
 import logging
 import os
 import re
@@ -17,6 +18,7 @@ from app.agents import LLMClient, Model
 from app.context import LANG
 from app.core import Finding, added
 from app.github import GitHub
+from app.monitoring import report_failure
 from app.publisher import ident, render
 from app.scanner import sandbox
 from app.store import Review, engine, feedback
@@ -114,6 +116,39 @@ def related_tests(g: GitHub, sha: str, files: dict[str, str]) -> str:
     return ""
 
 
+def incremental(
+    g: GitHub, base: str, head: str, lines: dict[str, set[int]]
+) -> dict[str, set[int]]:
+    try:
+        data = g.get(f"/compare/{base}...{head}")
+    except httpx.HTTPError:
+        return lines
+    if data["status"] != "ahead" or len(data["files"]) >= 300:
+        return lines
+    return {
+        x["filename"]: matched
+        for x in data["files"]
+        if (
+            matched := lines.get(x["filename"], set()) & added(x["patch"])
+            if x.get("patch")
+            else lines.get(x["filename"], set())
+        )
+    }
+
+
+def noisy(history: list[Review]) -> list[str]:
+    votes: dict[str, list[bool]] = {}
+    for review in history:
+        for x in review.rows:
+            if (
+                x["category"] == "style"
+                and x["rule"]
+                and x["status"] in ("dismissed", "accepted", "resolved")
+            ):
+                votes.setdefault(x["rule"], []).append(x["status"] == "dismissed")
+    return [k for k, v in votes.items() if len(v) >= 5 and sum(v) / len(v) >= 0.8]
+
+
 def review(
     g: GitHub,
     db: Session,
@@ -141,10 +176,31 @@ def review(
         return
     if not current:
         cfg = config(g, pr["base"]["sha"])
+        if cfg.adapt_feedback:
+            cfg.disabled.extend(
+                noisy(
+                    list(
+                        db.scalars(
+                            select(Review)
+                            .where(Review.repo == repo)
+                            .order_by(Review.id.desc())
+                            .limit(100)
+                        )
+                    )
+                )
+            )
         start = datetime.now(UTC)
         files, lines, warnings = collect(g, num, cfg)
         if pr.get("changed_files", 0) > 100:
             warnings.append("file limit")
+        last = max(
+            (r for r in history if r.finished and r.key == r.sha),
+            key=lambda r: r.id,
+            default=None,
+        )
+        if cfg.incremental and not command and last:
+            lines = incremental(g, last.sha, sha, lines)
+            files = {p: files[p] for p in lines}
         tests = related_tests(g, sha, files) if model else ""
         rows, errors = (
             analyze(
@@ -158,6 +214,12 @@ def review(
         }
         rows = [f for f in rows if ident(f) not in ignored]
         body, _ = render(rows, warnings + errors, marker)
+        if cfg.checks:
+            body += "\n<!-- checks-enabled -->"
+        if cfg.summary_only:
+            body += "\n<!-- summary-only -->"
+        if cfg.incremental and not command and last:
+            body += "\n<!-- incremental -->"
         current = Review(
             repo=repo,
             number=num,
@@ -182,10 +244,54 @@ def review(
         _, comments = render(
             [Finding.model_validate(x) for x in current.rows], [], marker
         )
-        g.publish(num, sha, current.summary, comments)
+        g.publish(
+            num,
+            sha,
+            current.summary,
+            []
+            if current.summary.endswith(
+                ("<!-- summary-only -->", "<!-- summary-only -->\n<!-- incremental -->")
+            )
+            else comments,
+        )
+    if "\n<!-- checks-enabled -->" in current.summary:
+        failed = any(x["severity"] in ("critical", "high") for x in current.rows)
+        result = (
+            "failure"
+            if failed
+            else "neutral"
+            if "Partial review" in current.summary
+            else "success"
+        )
+        g.request(
+            "POST",
+            g.base + "/check-runs",
+            json={
+                "name": "Review Desk",
+                "head_sha": sha,
+                "status": "completed",
+                "conclusion": result,
+                "external_id": key,
+            },
+        )
     current.finished = datetime.now(UTC)
     current.rows = [{**x, "status": "posted"} for x in current.rows]
     db.commit()
+    logging.getLogger(__name__).info(
+        json.dumps(
+            {
+                "event": "published",
+                "repo": repo,
+                "pr": num,
+                "review_id": current.id,
+                "tokens": current.tokens,
+                "cost": current.cost,
+                "findings": len(current.rows),
+            }
+        )
+    )
+    if current.summary.endswith("<!-- incremental -->"):
+        return
     old = {
         f"<!-- review-platform:{r.key} -->"
         for r in history
@@ -221,6 +327,20 @@ def review(
                 )
 
 
+def reserve(redis: Redis, repo: str, n: int) -> bool:
+    key = f"budget:{repo}:{datetime.now(UTC).date()}"
+    limit = int(os.getenv("DAILY_REPO_TOKENS", "500000"))
+    return bool(
+        redis.eval(
+            "local v=tonumber(redis.call('get',KEYS[1]) or 0); if v+tonumber(ARGV[1])>tonumber(ARGV[2]) then return 0 end; redis.call('set',KEYS[1],v+tonumber(ARGV[1]),'EX',172800);return 1",
+            1,
+            key,
+            n,
+            limit,
+        )
+    )
+
+
 def run(
     repo: str, installation: int, num: int, command: str = "", delivery: str = ""
 ) -> None:
@@ -231,8 +351,13 @@ def run(
             Session(engine) as db,
         ):
             g = GitHub(repo, installation)
-            model = LLMClient() if os.getenv("LLM_KEY") else None
+            model = (
+                LLMClient(reserve=lambda n: reserve(redis, repo, n))
+                if os.getenv("LLM_KEY")
+                else None
+            )
             review(g, db, repo, num, command, delivery, model)
         logging.getLogger(__name__).info('{"event":"review_complete","pr":%d}', num)
     except Exception:  # noqa: BLE001
+        report_failure(num)
         raise RuntimeError("review failed") from None
