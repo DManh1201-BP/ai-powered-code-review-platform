@@ -6,6 +6,15 @@ def test_diff():
     assert added("@@ -1,3 +3,4 @@\n x\n-old\n+new\n@@ -9 +11 @@\n+++a") == {4, 11}
 
 
+def test_ruff_without_writable_cache(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "x.py").write_text("import os\n")
+    (tmp_path / ".ruff_cache").touch()
+    result = scan(["x.py"], ["black", "mypy", "bandit", "semgrep", "gitleaks"])
+    assert result["errors"] == []
+    assert [row["rule"] for row in result["results"]] == ["F401"]
+
+
 def test_scan(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "x.py").write_text("import os\nassert True\n")

@@ -105,7 +105,7 @@ def normalize(tool: str, out: str) -> list[Finding]:
 
 def scan(paths: list[str], disabled: list[str]) -> dict[str, Any]:
     commands = {
-        "ruff": "ruff check --isolated --output-format json .",
+        "ruff": "ruff check --isolated --no-cache --output-format json .",
         "black": "black --check .",
         "mypy": "mypy --cache-dir=/tmp/cache .",
         "bandit": "bandit -q -r . -f json",
